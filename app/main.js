@@ -360,30 +360,6 @@ function wireEvents() {
   });
 
 
-  // In-browser timeline cutting: mark multiple ranges, then render the kept sections.
-  dom.aiMarkCutStart.addEventListener('click', () => {
-    const video = dom.aiSourcePreview;
-    if (!video.src || !Number.isFinite(video.currentTime)) return;
-    aiCutStart = video.currentTime;
-    dom.aiCutPending.textContent = `삭제 시작: ${formatVideoTime(aiCutStart)} · 이제 삭제 끝 위치로 이동해.`;
-    dom.aiMarkCutEnd.disabled = false;
-  });
-  dom.aiMarkCutEnd.addEventListener('click', () => {
-    const end = dom.aiSourcePreview.currentTime;
-    if (aiCutStart === null || end <= aiCutStart) {
-      dom.aiCutStatus.textContent = '삭제 끝은 시작보다 뒤에 표시해 줘.';
-      return;
-    }
-    aiCutRanges.push({ start: aiCutStart, end });
-    aiCutRanges.sort((a,b) => a.start-b.start);
-    aiCutStart = null;
-    renderAiCutList();
-    dom.aiCutPending.textContent = '삭제 구간이 추가됐어. 다른 구간도 같은 방법으로 지정할 수 있어.';
-    dom.aiMarkCutEnd.disabled = true;
-    dom.aiRenderCuts.disabled = false;
-  });
-  dom.aiRenderCuts.addEventListener('click', renderAiCutVideo);
-
   dom.combineVideosBtn.addEventListener('click', combineSelectedVideos);
 
   dom.downloadBtn.addEventListener('click', () => {
