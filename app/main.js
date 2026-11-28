@@ -698,29 +698,35 @@ async function initialiseModels() {
   try {
     setLoader(t('loader_initial'), 0);
 
-    let backendUsed = 'wasm';
-    const loadOpts = (provider) => ({
-      executionProviders: [provider],
+    const loadOpts = {
+      executionProviders: ['wasm'],
       graphOptimizationLevel: 'all'
-    });
+    };
 
     const onProgress = (modelName, current, total) => {
       const pct = Math.round((current / total) * 80);
       setLoader(t('loader_model_progress', { model: modelName.toLowerCase() }), pct);
     };
 
+    // Prefer the ONNX Runtime proxy worker so model inference does not occupy
+    // the page's main thread. Keep CPU worker count modest to leave resources
+    // for scrolling, typing and other browser tabs.
+    ort.env.wasm.numThreads = 2;
+    ort.env.wasm.proxy = true;
+
+    let result;
+    let backendUsed = 'wasm-worker';
     try {
-      const result = await loadTextToSpeech(ONNX_BASE, loadOpts('webgpu'), onProgress);
-      state.tts = result.textToSpeech;
-      state.cfgs = result.cfgs;
-      backendUsed = 'webgpu';
-    } catch (webgpuErr) {
-      console.log('WebGPU unavailable, falling back to WASM.', webgpuErr);
-      const result = await loadTextToSpeech(ONNX_BASE, loadOpts('wasm'), onProgress);
-      state.tts = result.textToSpeech;
-      state.cfgs = result.cfgs;
+      result = await loadTextToSpeech(ONNX_BASE, loadOpts, onProgress);
+    } catch (workerErr) {
+      console.warn('WASM proxy worker unavailable; retrying on the main thread.', workerErr);
+      ort.env.wasm.proxy = false;
+      backendUsed = 'wasm';
+      result = await loadTextToSpeech(ONNX_BASE, loadOpts, onProgress);
     }
 
+    state.tts = result.textToSpeech;
+    state.cfgs = result.cfgs;
     setBackendBadge(backendUsed);
 
     setLoader(t('loader_voice'), 92);
@@ -1070,7 +1076,7 @@ function setLoader(text, percent) {
 }
 
 function setBackendBadge(provider) {
-  dom.backendBadge.textContent = provider === 'webgpu' ? 'webgpu' : 'wasm';
+  dom.backendBadge.textContent = provider === 'wasm-worker' ? 'wasm · worker' : provider;
   // Stop overriding via i18n once we have a real backend value.
   delete dom.backendBadge.dataset.i18n;
   dom.backendBadge.classList.add('is-ready');
