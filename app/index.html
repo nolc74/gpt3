@@ -58,10 +58,11 @@
         <div class="ai-editor-grid">
           <section class="ai-editor-pane">
             <div class="ai-pane-title"><span>01</span><h3>원본 영상</h3></div>
-            <label class="ai-video-drop" for="aiSourceVideo">
+            <div class="ai-video-drop">
               <span class="ai-upload-icon">＋</span><strong>원본 영상 넣기</strong><small>MP4 · WebM · MOV 등 브라우저 지원 형식</small>
-              <input id="aiSourceVideo" type="file" accept="video/*" hidden />
-            </label>
+              <button id="aiChooseSourceVideo" class="primary-btn" type="button">파일 선택</button>
+              <input id="aiSourceVideo" type="file" accept="video/*,.mp4,.webm,.mov,.m4v" hidden />
+            </div>
             <p id="aiSourceName" class="ai-file-meta">아직 선택한 영상이 없어.</p>
             <video id="aiSourcePreview" class="ai-video-preview hidden" controls playsinline></video>
           </section>
