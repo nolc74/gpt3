@@ -1,9 +1,7 @@
-import * as ort from 'onnxruntime-web';
 import { configureOrt, loadTextToSpeech, loadVoiceStyle, writeWavFile } from './helper.js';
 import mammoth from 'mammoth/mammoth.browser.js';
 import { t, applyDom, setLocale, getLocale } from './i18n.js';
 
-configureOrt(ort);
 
 /* ================== Config ================== */
 
@@ -698,24 +696,50 @@ async function initialiseModels() {
   try {
     setLoader(t('loader_initial'), 0);
 
-    const loadOpts = {
-      executionProviders: ['wasm'],
-      graphOptimizationLevel: 'all'
-    };
-
     const onProgress = (modelName, current, total) => {
       const pct = Math.round((current / total) * 80);
       setLoader(t('loader_model_progress', { model: modelName.toLowerCase() }), pct);
     };
 
-    // Use the regular WASM runtime for reliable model initialization.
-    // Proxy-worker initialization can permanently abort this ONNX Runtime
-    // instance when the worker is blocked by browser/CSP restrictions, so
-    // retrying with proxy=false on the same instance is not a safe fallback.
-    ort.env.wasm.proxy = false;
+    let result = null;
+    let backendUsed = 'wasm';
 
-    const result = await loadTextToSpeech(ONNX_BASE, loadOpts, onProgress);
-    const backendUsed = 'wasm';
+    // Try the dedicated WebGPU runtime first on devices with a working adapter.
+    // If WebGPU or any model operator is unsupported, retry with a fresh WASM runtime.
+    if (navigator.gpu) {
+      try {
+        const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+        if (adapter) {
+          const webgpuOrt = await import('onnxruntime-web/webgpu');
+          configureOrt(webgpuOrt);
+          if (webgpuOrt.env?.webgpu) {
+            webgpuOrt.env.webgpu.powerPreference = 'high-performance';
+          }
+          result = await loadTextToSpeech(ONNX_BASE, {
+            executionProviders: ['webgpu'],
+            graphOptimizationLevel: 'all'
+          }, onProgress);
+          backendUsed = 'webgpu';
+        }
+      } catch (gpuError) {
+        console.warn('WebGPU initialization failed; falling back to WASM:', gpuError);
+        setLoader('GPU 가속을 사용할 수 없어 CPU 모드로 전환합니다.', 8);
+        result = null;
+      }
+    }
+
+    if (!result) {
+      const wasmOrt = await import('onnxruntime-web/wasm');
+      configureOrt(wasmOrt);
+      if (wasmOrt.env?.wasm) {
+        wasmOrt.env.wasm.proxy = false;
+      }
+      result = await loadTextToSpeech(ONNX_BASE, {
+        executionProviders: ['wasm'],
+        graphOptimizationLevel: 'all'
+      }, onProgress);
+      backendUsed = 'wasm';
+    }
 
     state.tts = result.textToSpeech;
     state.cfgs = result.cfgs;
