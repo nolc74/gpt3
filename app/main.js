@@ -116,6 +116,7 @@ const dom = {
   copyLinkBtn: $('#copyLinkBtn'),
   transcript: $('#transcript'),
   localeToggle: $('#localeToggle'),
+  aiChooseSourceVideo: $('#aiChooseSourceVideo'),
   aiSourceVideo: $('#aiSourceVideo'),
   aiSourceName: $('#aiSourceName'),
   aiSourcePreview: $('#aiSourcePreview'),
@@ -372,6 +373,7 @@ function wireEvents() {
 
 
   // AI video editor: keep source and rendered output separate.
+  dom.aiChooseSourceVideo.addEventListener('click', () => dom.aiSourceVideo.click());
   dom.aiSourceVideo.addEventListener('change', async () => {
     const file = dom.aiSourceVideo.files?.[0];
     dom.aiSourceVideo.value = '';
