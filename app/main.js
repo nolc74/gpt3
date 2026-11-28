@@ -708,22 +708,14 @@ async function initialiseModels() {
       setLoader(t('loader_model_progress', { model: modelName.toLowerCase() }), pct);
     };
 
-    // Prefer the ONNX Runtime proxy worker so model inference does not occupy
-    // the page's main thread. Keep CPU worker count modest to leave resources
-    // for scrolling, typing and other browser tabs.
-    ort.env.wasm.numThreads = 2;
-    ort.env.wasm.proxy = true;
+    // Use the regular WASM runtime for reliable model initialization.
+    // Proxy-worker initialization can permanently abort this ONNX Runtime
+    // instance when the worker is blocked by browser/CSP restrictions, so
+    // retrying with proxy=false on the same instance is not a safe fallback.
+    ort.env.wasm.proxy = false;
 
-    let result;
-    let backendUsed = 'wasm-worker';
-    try {
-      result = await loadTextToSpeech(ONNX_BASE, loadOpts, onProgress);
-    } catch (workerErr) {
-      console.warn('WASM proxy worker unavailable; retrying on the main thread.', workerErr);
-      ort.env.wasm.proxy = false;
-      backendUsed = 'wasm';
-      result = await loadTextToSpeech(ONNX_BASE, loadOpts, onProgress);
-    }
+    const result = await loadTextToSpeech(ONNX_BASE, loadOpts, onProgress);
+    const backendUsed = 'wasm';
 
     state.tts = result.textToSpeech;
     state.cfgs = result.cfgs;
