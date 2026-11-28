@@ -64,6 +64,17 @@
             </div>
             <p id="aiSourceName" class="ai-file-meta">아직 선택한 영상이 없어.</p>
             <video id="aiSourcePreview" class="ai-video-preview hidden" controls playsinline></video>
+            <div class="ai-cut-tools">
+              <p class="ai-cut-help">영상에서 제거할 구간을 재생해 찾은 뒤 시작과 끝을 표시해. 여러 구간을 추가할 수 있어.</p>
+              <div class="ai-cut-buttons">
+                <button id="aiMarkCutStart" class="ghost-btn" type="button" disabled>현재 위치를 삭제 시작으로</button>
+                <button id="aiMarkCutEnd" class="ghost-btn" type="button" disabled>현재 위치를 삭제 끝으로</button>
+              </div>
+              <p id="aiCutPending" class="ai-cut-status">삭제 구간이 아직 없어.</p>
+              <ul id="aiCutList" class="ai-cut-list"></ul>
+              <button id="aiRenderCuts" class="primary-btn" type="button" disabled>삭제 구간을 잘라 편집본 만들기</button>
+              <p id="aiCutStatus" class="ai-cut-status" role="status">원본은 그대로 두고 편집본을 별도로 저장해.</p>
+            </div>
           </section>
           <section class="ai-editor-pane">
             <div class="ai-pane-title"><span>02</span><h3>편집 대화</h3></div>
