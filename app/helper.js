@@ -238,7 +238,12 @@ export class TextToSpeech {
                 current_step: currentStepTensor,
                 total_step: totalStepTensor
             });
-            
+
+            // Let the browser paint pending UI updates between expensive inference steps.
+            // This does not change the model output; it prevents consecutive steps from
+            // monopolizing the main thread when the selected backend performs CPU work.
+            await new Promise(resolve => setTimeout(resolve, 0));
+
             const denoised = Array.from(vectorEstOutputs.denoised_latent.data);
             
             // Reshape to 3D
