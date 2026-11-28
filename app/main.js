@@ -376,14 +376,22 @@ function wireEvents() {
     const file = dom.aiSourceVideo.files?.[0];
     dom.aiSourceVideo.value = '';
     if (!file) return;
+    // Preview immediately so a storage error cannot make the selected file appear to vanish.
+    if (dom.aiSourcePreview.dataset.objectUrl) URL.revokeObjectURL(dom.aiSourcePreview.dataset.objectUrl);
+    const previewUrl = URL.createObjectURL(file);
+    dom.aiSourcePreview.dataset.objectUrl = previewUrl;
+    dom.aiSourcePreview.src = previewUrl;
+    dom.aiSourcePreview.classList.remove('hidden');
+    dom.aiSourceName.textContent = `${file.name} · ${formatVideoSize(file.size)} · 업로드됨`;
+    dom.aiEditorStatus.textContent = '영상 미리보기를 불러왔어. 브라우저 보관함에도 저장하는 중이야.';
     try {
       await saveVideoToLibrary(file);
       dom.aiSourceName.textContent = `${file.name} · ${formatVideoSize(file.size)} · 원본 보관함에 저장됨`;
-      dom.aiSourcePreview.src = URL.createObjectURL(file);
-      dom.aiSourcePreview.classList.remove('hidden');
       dom.aiEditorStatus.textContent = '원본 영상이 준비됐어. 아래 편집 지시를 작성해 줘.';
+      await renderVideoLibrary();
     } catch (err) {
-      dom.aiEditorStatus.textContent = '원본 영상 저장 실패: ' + err.message;
+      console.error(err);
+      dom.aiEditorStatus.textContent = '영상 미리보기는 가능하지만 보관함 저장은 실패했어: ' + (err.message || err.name);
     }
   });
 
@@ -392,8 +400,7 @@ function wireEvents() {
     dom.aiOutputVideo.value = '';
     if (!file) return;
     try {
-      const record = { name: file.name, type: file.type || 'video/webm', size: file.size, addedAt: Date.now(), blob: file };
-      await videoTransaction('readwrite', store => store.add(record));
+      await ensureVideoDatabase();
       const url = URL.createObjectURL(file);
       dom.aiOutputPreview.src = url;
       dom.aiOutputPreview.classList.remove('hidden');
@@ -401,6 +408,8 @@ function wireEvents() {
       dom.aiOutputDownload.href = url;
       dom.aiOutputDownload.download = safeFileName(file.name);
       dom.aiOutputDownload.classList.remove('hidden');
+      const record = { name: file.name, type: file.type || 'video/webm', size: file.size, addedAt: Date.now(), blob: file };
+      await videoTransaction('readwrite', store => store.add(record));
       dom.aiEditorStatus.textContent = '편집 결과를 저장했어. 원본 영상은 그대로 보존돼.';
       await renderVideoLibrary();
     } catch (err) {
@@ -521,8 +530,13 @@ function openVideoDatabase() {
 }
 
 async function initialiseVideoLibrary() {
-  videoDb = await openVideoDatabase();
+  if (!videoDb) videoDb = await openVideoDatabase();
   await renderVideoLibrary();
+}
+
+async function ensureVideoDatabase() {
+  if (!videoDb) videoDb = await openVideoDatabase();
+  return videoDb;
 }
 
 function videoTransaction(mode, action) {
@@ -538,6 +552,7 @@ function videoTransaction(mode, action) {
 }
 
 async function saveVideoToLibrary(file) {
+  await ensureVideoDatabase();
   const record = {
     name: file.name,
     type: file.type || 'video/mp4',
@@ -546,7 +561,7 @@ async function saveVideoToLibrary(file) {
     blob: file
   };
   await videoTransaction('readwrite', store => store.add(record));
-  dom.videoStorageStatus.textContent = `저장 완료: ${file.name}`;
+  if (dom.videoStorageStatus) dom.videoStorageStatus.textContent = `저장 완료: ${file.name}`;
 }
 
 async function renderVideoLibrary() {
