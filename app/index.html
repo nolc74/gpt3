@@ -50,59 +50,7 @@
       </section>
 
 
-      <section class="glass-card section ai-editor" id="aiEditor">
-        <div class="ai-editor-heading">
-          <div><span class="ai-editor-kicker">SORIGYEOL STUDIO</span><h2>AI 영상 편집실</h2><p>원본 영상을 올리고, 이 대화에서 편집 지시를 주고받은 뒤 완성본을 여기에 넣어 확인해.</p></div>
-          <span class="ai-editor-badge">BETA</span>
-        </div>
-        <div class="ai-editor-grid">
-          <section class="ai-editor-pane">
-            <div class="ai-pane-title"><span>01</span><h3>원본 영상</h3></div>
-            <div class="ai-video-drop">
-              <span class="ai-upload-icon">▣</span><strong>영상 보관함에서 원본 선택</strong><small>아래 영상 보관함에 먼저 추가한 뒤, 해당 영상의 ‘AI 원본으로 선택’을 눌러 줘.</small>
-              <button id="aiOpenVideoLibrary" class="ghost-btn" type="button">영상 보관함 열기</button>
-            </div>
-            <p id="aiSourceName" class="ai-file-meta">아직 선택한 영상이 없어.</p>
-            <video id="aiSourcePreview" class="ai-video-preview hidden" controls playsinline></video>
-            <div class="ai-cut-tools">
-              <p class="ai-cut-help">영상에서 제거할 구간을 재생해 찾은 뒤 시작과 끝을 표시해. 여러 구간을 추가할 수 있어.</p>
-              <div class="ai-cut-buttons">
-                <button id="aiMarkCutStart" class="ghost-btn" type="button" disabled>현재 위치를 삭제 시작으로</button>
-                <button id="aiMarkCutEnd" class="ghost-btn" type="button" disabled>현재 위치를 삭제 끝으로</button>
-              </div>
-              <p id="aiCutPending" class="ai-cut-status">삭제 구간이 아직 없어.</p>
-              <ul id="aiCutList" class="ai-cut-list"></ul>
-              <button id="aiRenderCuts" class="primary-btn" type="button" disabled>삭제 구간을 잘라 편집본 만들기</button>
-              <p id="aiCutStatus" class="ai-cut-status" role="status">원본은 그대로 두고 편집본을 별도로 저장해.</p>
-            </div>
-          </section>
-          <section class="ai-editor-pane">
-            <div class="ai-pane-title"><span>02</span><h3>편집 대화</h3></div>
-            <div class="ai-chat-log" id="aiChatLog" aria-live="polite">
-              <div class="ai-chat-message assistant"><b>소리결 편집실</b><p>원하는 편집을 자연스럽게 말해 줘. 예: “처음 5초를 자르고, 중간에 자막을 넣어줘.”</p></div>
-            </div>
-            <label class="ai-instruction-label" for="aiEditInstruction">편집할 내용</label>
-            <textarea id="aiEditInstruction" class="ai-instruction" rows="3" placeholder="예: 시작 부분의 침묵을 자르고, 핵심 장면을 빠르게 이어 붙여줘."></textarea>
-            <div class="ai-chat-actions">
-              <button id="aiSendInstruction" class="primary-btn" type="button">편집 지시 정리하기</button>
-              <button id="aiCopyInstruction" class="ghost-btn" type="button" disabled>지시 복사</button>
-            </div>
-            <p id="aiEditorStatus" class="ai-editor-status" role="status">편집 지시를 작성하면 이 대화에 전달할 문장으로 정리해 줘.</p>
-          </section>
-          <section class="ai-editor-pane ai-output-pane">
-            <div class="ai-pane-title"><span>03</span><h3>편집 결과 영상</h3></div>
-            <label class="ai-video-drop ai-output-drop" for="aiOutputVideo">
-              <span class="ai-upload-icon">↥</span><strong>완성된 영상 넣기</strong><small>편집이 끝난 결과 파일을 불러와 확인해.</small>
-              <input id="aiOutputVideo" type="file" accept="video/*" hidden />
-            </label>
-            <p id="aiOutputName" class="ai-file-meta">아직 결과 영상이 없어.</p>
-            <video id="aiOutputPreview" class="ai-video-preview hidden" controls playsinline></video>
-            <a id="aiOutputDownload" class="ghost-btn ai-download hidden" download>결과 영상 다운로드</a>
-          </section>
-        </div>
-        <p class="ai-editor-note"><strong>작업 방식 안내</strong> 이 편집실은 영상 입출력과 편집 지시 관리를 담당해. 실제 편집은 이 ChatGPT 대화에서 지시를 주고받아 진행하고, 완성된 파일을 결과 영상 칸에 넣는 방식이야. 사이트 안에 AI가 직접 영상을 편집하는 자동 연결은 다음 단계에서 별도로 개발해야 해.</p>
-      </section>
-\n      <div id="loader" class="loader" role="status" aria-live="polite">
+      <div id="loader" class="loader" role="status" aria-live="polite">
         <div class="loader-row">
           <span id="loaderText" data-i18n="loader_initial">음성 모델을 불러오는 중입니다</span>
           <span id="loaderPct" class="loader-pct">0%</span>
