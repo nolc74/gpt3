@@ -529,12 +529,12 @@ function openVideoDatabase() {
   });
 }
 
-async function initialiseVideoLibrary() {
+async async function initialiseVideoLibrary() {
   if (!videoDb) videoDb = await openVideoDatabase();
   await renderVideoLibrary();
 }
 
-async function ensureVideoDatabase() {
+async async function ensureVideoDatabase() {
   if (!videoDb) videoDb = await openVideoDatabase();
   return videoDb;
 }
@@ -551,7 +551,7 @@ function videoTransaction(mode, action) {
   });
 }
 
-async function saveVideoToLibrary(file) {
+async async function saveVideoToLibrary(file) {
   await ensureVideoDatabase();
   const record = {
     name: file.name,
