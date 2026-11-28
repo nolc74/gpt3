@@ -116,6 +116,18 @@ const dom = {
   copyLinkBtn: $('#copyLinkBtn'),
   transcript: $('#transcript'),
   localeToggle: $('#localeToggle'),
+  aiSourceVideo: $('#aiSourceVideo'),
+  aiSourceName: $('#aiSourceName'),
+  aiSourcePreview: $('#aiSourcePreview'),
+  aiOutputVideo: $('#aiOutputVideo'),
+  aiOutputName: $('#aiOutputName'),
+  aiOutputPreview: $('#aiOutputPreview'),
+  aiOutputDownload: $('#aiOutputDownload'),
+  aiEditInstruction: $('#aiEditInstruction'),
+  aiSendInstruction: $('#aiSendInstruction'),
+  aiCopyInstruction: $('#aiCopyInstruction'),
+  aiChatLog: $('#aiChatLog'),
+  aiEditorStatus: $('#aiEditorStatus'),
   videoFiles: $('#videoFiles'),
   videoLibraryList: $('#videoLibraryList'),
   videoStorageStatus: $('#videoStorageStatus'),
@@ -358,7 +370,78 @@ function wireEvents() {
     await renderVideoLibrary();
   });
 
-  dom.combineVideosBtn.addEventListener('click', combineSelectedVideos);
+
+  // AI video editor: keep source and rendered output separate.
+  dom.aiSourceVideo.addEventListener('change', async () => {
+    const file = dom.aiSourceVideo.files?.[0];
+    dom.aiSourceVideo.value = '';
+    if (!file) return;
+    try {
+      await saveVideoToLibrary(file);
+      dom.aiSourceName.textContent = `${file.name} · ${formatVideoSize(file.size)} · 원본 보관함에 저장됨`;
+      dom.aiSourcePreview.src = URL.createObjectURL(file);
+      dom.aiSourcePreview.classList.remove('hidden');
+      dom.aiEditorStatus.textContent = '원본 영상이 준비됐어. 아래 편집 지시를 작성해 줘.';
+    } catch (err) {
+      dom.aiEditorStatus.textContent = '원본 영상 저장 실패: ' + err.message;
+    }
+  });
+
+  dom.aiOutputVideo.addEventListener('change', async () => {
+    const file = dom.aiOutputVideo.files?.[0];
+    dom.aiOutputVideo.value = '';
+    if (!file) return;
+    try {
+      const record = { name: file.name, type: file.type || 'video/webm', size: file.size, addedAt: Date.now(), blob: file };
+      await videoTransaction('readwrite', store => store.add(record));
+      const url = URL.createObjectURL(file);
+      dom.aiOutputPreview.src = url;
+      dom.aiOutputPreview.classList.remove('hidden');
+      dom.aiOutputName.textContent = `${file.name} · ${formatVideoSize(file.size)} · 결과 보관함에 저장됨`;
+      dom.aiOutputDownload.href = url;
+      dom.aiOutputDownload.download = safeFileName(file.name);
+      dom.aiOutputDownload.classList.remove('hidden');
+      dom.aiEditorStatus.textContent = '편집 결과를 저장했어. 원본 영상은 그대로 보존돼.';
+      await renderVideoLibrary();
+    } catch (err) {
+      dom.aiEditorStatus.textContent = '결과 영상 저장 실패: ' + err.message;
+    }
+  });
+
+  dom.aiSendInstruction.addEventListener('click', () => {
+    const instruction = dom.aiEditInstruction.value.trim();
+    if (!instruction) {
+      dom.aiEditorStatus.textContent = '먼저 원하는 편집 내용을 적어 줘.';
+      dom.aiEditInstruction.focus();
+      return;
+    }
+    const source = dom.aiSourceName.textContent;
+    const prompt = `소리결 AI 편집실 영상 편집 요청\n원본 영상: ${source}\n요청 사항: ${instruction}\n원본은 보존하고 편집 결과를 별도 파일로 만들어 줘.`;
+    const bubble = document.createElement('div');
+    bubble.className = 'ai-chat-message user';
+    const label = document.createElement('b');
+    label.textContent = '내 편집 요청';
+    const body = document.createElement('p');
+    body.textContent = instruction;
+    bubble.append(label, body);
+    dom.aiChatLog.appendChild(bubble);
+    dom.aiChatLog.scrollTop = dom.aiChatLog.scrollHeight;
+    dom.aiEditorStatus.textContent = '요청을 정리했어. “지시 복사”를 눌러 이 ChatGPT 대화에 붙여 넣으면 돼.';
+    dom.aiCopyInstruction.dataset.prompt = prompt;
+    dom.aiCopyInstruction.disabled = false;
+  });
+
+  dom.aiCopyInstruction.addEventListener('click', async () => {
+    const prompt = dom.aiCopyInstruction.dataset.prompt;
+    if (!prompt) return;
+    try {
+      await navigator.clipboard.writeText(prompt);
+      dom.aiEditorStatus.textContent = '편집 지시를 복사했어. 이 대화에 붙여 넣어 줘.';
+    } catch (_) {
+      dom.aiEditorStatus.textContent = '자동 복사를 사용할 수 없어. 편집 지시를 직접 복사해 줘.';
+    }
+  });
+\n  dom.combineVideosBtn.addEventListener('click', combineSelectedVideos);
 
   dom.downloadBtn.addEventListener('click', () => {
     if (!state.lastOutputUrl) return;
