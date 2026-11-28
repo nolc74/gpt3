@@ -116,8 +116,6 @@ const dom = {
   copyLinkBtn: $('#copyLinkBtn'),
   transcript: $('#transcript'),
   localeToggle: $('#localeToggle'),
-  aiChooseSourceVideo: $('#aiChooseSourceVideo'),
-  aiSourceVideo: $('#aiSourceVideo'),
   aiSourceName: $('#aiSourceName'),
   aiSourcePreview: $('#aiSourcePreview'),
   aiOutputVideo: $('#aiOutputVideo'),
@@ -372,29 +370,9 @@ function wireEvents() {
   });
 
 
-  // AI video editor: keep source and rendered output separate.
-  dom.aiChooseSourceVideo.addEventListener('click', () => dom.aiSourceVideo.click());
-  dom.aiSourceVideo.addEventListener('change', async () => {
-    const file = dom.aiSourceVideo.files?.[0];
+  // AI editor source is selected directly from the existing video library.
+  dom.aiSourceVideo.addEventListener('change', () => {
     dom.aiSourceVideo.value = '';
-    if (!file) return;
-    // Preview immediately so a storage error cannot make the selected file appear to vanish.
-    if (dom.aiSourcePreview.dataset.objectUrl) URL.revokeObjectURL(dom.aiSourcePreview.dataset.objectUrl);
-    const previewUrl = URL.createObjectURL(file);
-    dom.aiSourcePreview.dataset.objectUrl = previewUrl;
-    dom.aiSourcePreview.src = previewUrl;
-    dom.aiSourcePreview.classList.remove('hidden');
-    dom.aiSourceName.textContent = `${file.name} · ${formatVideoSize(file.size)} · 업로드됨`;
-    dom.aiEditorStatus.textContent = '영상 미리보기를 불러왔어. 브라우저 보관함에도 저장하는 중이야.';
-    try {
-      await saveVideoToLibrary(file);
-      dom.aiSourceName.textContent = `${file.name} · ${formatVideoSize(file.size)} · 원본 보관함에 저장됨`;
-      dom.aiEditorStatus.textContent = '원본 영상이 준비됐어. 아래 편집 지시를 작성해 줘.';
-      await renderVideoLibrary();
-    } catch (err) {
-      console.error(err);
-      dom.aiEditorStatus.textContent = '영상 미리보기는 가능하지만 보관함 저장은 실패했어: ' + (err.message || err.name);
-    }
   });
 
   dom.aiOutputVideo.addEventListener('change', async () => {
@@ -566,6 +544,22 @@ async async function saveVideoToLibrary(file) {
   if (dom.videoStorageStatus) dom.videoStorageStatus.textContent = `저장 완료: ${file.name}`;
 }
 
+function useLibraryVideoAsAiSource(record) {
+  if (dom.aiSourcePreview.dataset.objectUrl) {
+    URL.revokeObjectURL(dom.aiSourcePreview.dataset.objectUrl);
+  }
+  const url = URL.createObjectURL(record.blob);
+  dom.aiSourcePreview.dataset.objectUrl = url;
+  dom.aiSourcePreview.src = url;
+  dom.aiSourcePreview.classList.remove('hidden');
+  dom.aiSourceName.textContent = `${record.name} · ${formatVideoSize(record.size)} · 영상 보관함에서 선택됨`;
+  dom.aiEditorStatus.textContent = '영상 보관함의 원본을 불러왔어. 편집 지시를 작성해 줘.';
+  document.querySelectorAll('.video-use-as-source').forEach(button => {
+    button.textContent = Number(button.dataset.videoId) === record.id ? '현재 원본 영상' : 'AI 원본으로 선택';
+    button.disabled = Number(button.dataset.videoId) === record.id;
+  });
+}
+
 async function renderVideoLibrary() {
   if (!videoDb) return;
   const records = await videoTransaction('readonly', store => store.getAll()) || [];
@@ -625,7 +619,13 @@ async function renderVideoLibrary() {
       videoObjectUrls.delete(record.id);
       await renderVideoLibrary();
     });
-    actions.append(download, remove);
+    const useAsSource = document.createElement('button');
+    useAsSource.type = 'button';
+    useAsSource.className = 'ghost-btn video-use-as-source';
+    useAsSource.textContent = 'AI 원본으로 선택';
+    useAsSource.dataset.videoId = String(record.id);
+    useAsSource.addEventListener('click', () => useLibraryVideoAsAiSource(record));
+    actions.append(useAsSource, download, remove);
     heading.prepend(selectLabel);
     card.append(heading, player, actions);
     dom.videoLibraryList.appendChild(card);
