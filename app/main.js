@@ -127,6 +127,7 @@ const dom = {
   aiCopyInstruction: $('#aiCopyInstruction'),
   aiChatLog: $('#aiChatLog'),
   aiEditorStatus: $('#aiEditorStatus'),
+  aiOpenVideoLibrary: $('#aiOpenVideoLibrary'),
   videoFiles: $('#videoFiles'),
   videoLibraryList: $('#videoLibraryList'),
   videoStorageStatus: $('#videoStorageStatus'),
@@ -329,6 +330,8 @@ function wireEvents() {
     });
   }
 
+  dom.aiOpenVideoLibrary.addEventListener('click', () => dom.videoFiles.click());
+
   // Drag-drop file
   ['dragenter', 'dragover'].forEach((evt) =>
     dom.textWrap.addEventListener(evt, (e) => {
@@ -370,10 +373,7 @@ function wireEvents() {
   });
 
 
-  // AI editor source is selected directly from the existing video library.
-  dom.aiSourceVideo.addEventListener('change', () => {
-    dom.aiSourceVideo.value = '';
-  });
+  // AI source is chosen with the 'AI 원본으로 선택' action in the video library.
 
   dom.aiOutputVideo.addEventListener('change', async () => {
     const file = dom.aiOutputVideo.files?.[0];
