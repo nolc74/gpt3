@@ -116,24 +116,6 @@ const dom = {
   copyLinkBtn: $('#copyLinkBtn'),
   transcript: $('#transcript'),
   localeToggle: $('#localeToggle'),
-  aiSourceName: $('#aiSourceName'),
-  aiSourcePreview: $('#aiSourcePreview'),
-  aiMarkCutStart: $('#aiMarkCutStart'),
-  aiMarkCutEnd: $('#aiMarkCutEnd'),
-  aiCutPending: $('#aiCutPending'),
-  aiCutList: $('#aiCutList'),
-  aiRenderCuts: $('#aiRenderCuts'),
-  aiCutStatus: $('#aiCutStatus'),
-  aiOutputVideo: $('#aiOutputVideo'),
-  aiOutputName: $('#aiOutputName'),
-  aiOutputPreview: $('#aiOutputPreview'),
-  aiOutputDownload: $('#aiOutputDownload'),
-  aiEditInstruction: $('#aiEditInstruction'),
-  aiSendInstruction: $('#aiSendInstruction'),
-  aiCopyInstruction: $('#aiCopyInstruction'),
-  aiChatLog: $('#aiChatLog'),
-  aiEditorStatus: $('#aiEditorStatus'),
-  aiOpenVideoLibrary: $('#aiOpenVideoLibrary'),
   videoFiles: $('#videoFiles'),
   videoLibraryList: $('#videoLibraryList'),
   videoStorageStatus: $('#videoStorageStatus'),
@@ -336,7 +318,6 @@ function wireEvents() {
     });
   }
 
-  dom.aiOpenVideoLibrary.addEventListener('click', () => dom.videoFiles.click());
 
   // Drag-drop file
   ['dragenter', 'dragover'].forEach((evt) =>
@@ -403,64 +384,7 @@ function wireEvents() {
   });
   dom.aiRenderCuts.addEventListener('click', renderAiCutVideo);
 
-  // AI source is chosen with the 'AI 원본으로 선택' action in the video library.
-
-  dom.aiOutputVideo.addEventListener('change', async () => {
-    const file = dom.aiOutputVideo.files?.[0];
-    dom.aiOutputVideo.value = '';
-    if (!file) return;
-    try {
-      await ensureVideoDatabase();
-      const url = URL.createObjectURL(file);
-      dom.aiOutputPreview.src = url;
-      dom.aiOutputPreview.classList.remove('hidden');
-      dom.aiOutputName.textContent = `${file.name} · ${formatVideoSize(file.size)} · 결과 보관함에 저장됨`;
-      dom.aiOutputDownload.href = url;
-      dom.aiOutputDownload.download = safeFileName(file.name);
-      dom.aiOutputDownload.classList.remove('hidden');
-      const record = { name: file.name, type: file.type || 'video/webm', size: file.size, addedAt: Date.now(), blob: file };
-      await videoTransaction('readwrite', store => store.add(record));
-      dom.aiEditorStatus.textContent = '편집 결과를 저장했어. 원본 영상은 그대로 보존돼.';
-      await renderVideoLibrary();
-    } catch (err) {
-      dom.aiEditorStatus.textContent = '결과 영상 저장 실패: ' + err.message;
-    }
-  });
-
-  dom.aiSendInstruction.addEventListener('click', () => {
-    const instruction = dom.aiEditInstruction.value.trim();
-    if (!instruction) {
-      dom.aiEditorStatus.textContent = '먼저 원하는 편집 내용을 적어 줘.';
-      dom.aiEditInstruction.focus();
-      return;
-    }
-    const source = dom.aiSourceName.textContent;
-    const prompt = `소리결 AI 편집실 영상 편집 요청\n원본 영상: ${source}\n요청 사항: ${instruction}\n원본은 보존하고 편집 결과를 별도 파일로 만들어 줘.`;
-    const bubble = document.createElement('div');
-    bubble.className = 'ai-chat-message user';
-    const label = document.createElement('b');
-    label.textContent = '내 편집 요청';
-    const body = document.createElement('p');
-    body.textContent = instruction;
-    bubble.append(label, body);
-    dom.aiChatLog.appendChild(bubble);
-    dom.aiChatLog.scrollTop = dom.aiChatLog.scrollHeight;
-    dom.aiEditorStatus.textContent = '요청을 정리했어. “지시 복사”를 눌러 이 ChatGPT 대화에 붙여 넣으면 돼.';
-    dom.aiCopyInstruction.dataset.prompt = prompt;
-    dom.aiCopyInstruction.disabled = false;
-  });
-
-  dom.aiCopyInstruction.addEventListener('click', async () => {
-    const prompt = dom.aiCopyInstruction.dataset.prompt;
-    if (!prompt) return;
-    try {
-      await navigator.clipboard.writeText(prompt);
-      dom.aiEditorStatus.textContent = '편집 지시를 복사했어. 이 대화에 붙여 넣어 줘.';
-    } catch (_) {
-      dom.aiEditorStatus.textContent = '자동 복사를 사용할 수 없어. 편집 지시를 직접 복사해 줘.';
-    }
-  });
-\n  dom.combineVideosBtn.addEventListener('click', combineSelectedVideos);
+  dom.combineVideosBtn.addEventListener('click', combineSelectedVideos);
 
   dom.downloadBtn.addEventListener('click', () => {
     if (!state.lastOutputUrl) return;
@@ -524,9 +448,6 @@ const VIDEO_DB_NAME = 'sorigyeol-video-library';
 const VIDEO_STORE_NAME = 'videos';
 let videoDb = null;
 const videoObjectUrls = new Map();
-let aiCutStart = null;
-let aiCutRanges = [];
-let aiCutRenderBusy = false;
 
 function openVideoDatabase() {
   return new Promise((resolve, reject) => {
@@ -575,155 +496,6 @@ async function saveVideoToLibrary(file) {
   };
   await videoTransaction('readwrite', store => store.add(record));
   if (dom.videoStorageStatus) dom.videoStorageStatus.textContent = `저장 완료: ${file.name}`;
-}
-
-function formatVideoTime(seconds) {
-  if (!Number.isFinite(seconds)) return '0:00';
-  const whole = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2,'0')}`;
-}
-
-function renderAiCutList() {
-  dom.aiCutList.innerHTML = '';
-  aiCutRanges.forEach((range, index) => {
-    const li = document.createElement('li');
-    li.textContent = `${index + 1}. ${formatVideoTime(range.start)} – ${formatVideoTime(range.end)} `;
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'ghost-btn';
-    remove.textContent = '취소';
-    remove.addEventListener('click', () => {
-      aiCutRanges.splice(index, 1);
-      renderAiCutList();
-      dom.aiRenderCuts.disabled = aiCutRanges.length === 0;
-    });
-    li.append(remove);
-    dom.aiCutList.append(li);
-  });
-}
-
-async function renderAiCutVideo() {
-  const video = dom.aiSourcePreview;
-  if (aiCutRenderBusy || !video.src || !video.duration || !window.MediaRecorder) {
-    dom.aiCutStatus.textContent = '이 브라우저에서 영상 편집을 시작할 수 없어.';
-    return;
-  }
-  aiCutRenderBusy = true;
-  dom.aiRenderCuts.disabled = true;
-  const originalTime = video.currentTime;
-  const wasPaused = video.paused;
-  const ranges = aiCutRanges.map(r => ({...r})).sort((a,b) => a.start-b.start);
-  const merged = [];
-  for (const range of ranges) {
-    const last = merged[merged.length-1];
-    if (last && range.start <= last.end) last.end = Math.max(last.end, range.end);
-    else merged.push(range);
-  }
-  const keep = [];
-  let cursor = 0;
-  for (const cut of merged) {
-    if (cut.start > cursor) keep.push({start:cursor,end:cut.start});
-    cursor = Math.max(cursor,cut.end);
-  }
-  if (cursor < video.duration) keep.push({start:cursor,end:video.duration});
-  if (!keep.length) {
-    dom.aiCutStatus.textContent = '전체 영상이 삭제 구간이야. 남길 장면이 있도록 구간을 줄여 줘.';
-    aiCutRenderBusy = false;
-    dom.aiRenderCuts.disabled = false;
-    return;
-  }
-  let stream;
-  let recorder;
-  const chunks = [];
-  try {
-    if (typeof video.captureStream !== 'function' && typeof video.mozCaptureStream !== 'function') {
-      throw new Error('현재 브라우저가 영상 스트림 편집을 지원하지 않아. Chrome 최신 버전을 사용해 줘.');
-    }
-    stream = (video.captureStream || video.mozCaptureStream).call(video);
-    const mime = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type)) || '';
-    recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
-    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    const finished = new Promise((resolve,reject) => {
-      recorder.onerror = () => reject(recorder.error || new Error('영상 녹화에 실패했어.'));
-      recorder.onstop = resolve;
-    });
-    recorder.start(1000);
-    video.pause();
-    for (const segment of keep) {
-      await new Promise((resolve,reject) => {
-        const onSeeked = () => { cleanup(); resolve(); };
-        const onError = () => { cleanup(); reject(new Error('영상 구간을 이동하지 못했어.')); };
-        const cleanup = () => { video.removeEventListener('seeked',onSeeked); video.removeEventListener('error',onError); };
-        video.addEventListener('seeked',onSeeked,{once:true});
-        video.addEventListener('error',onError,{once:true});
-        video.currentTime = segment.start;
-      });
-      await video.play();
-      await new Promise((resolve,reject) => {
-        const tick = () => {
-          if (video.currentTime >= segment.end - 0.04) {
-            video.pause();
-            video.removeEventListener('timeupdate',tick);
-            resolve();
-          }
-        };
-        video.addEventListener('timeupdate',tick);
-        video.addEventListener('error',() => { video.removeEventListener('timeupdate',tick); reject(new Error('재생 중 오류가 발생했어.')); },{once:true});
-        tick();
-      });
-    }
-    recorder.stop();
-    await finished;
-    const blob = new Blob(chunks,{type:recorder.mimeType || 'video/webm'});
-    if (!blob.size) throw new Error('편집 결과가 비어 있어.');
-    const name = `소리결_편집본_${new Date().toISOString().replace(/[:.]/g,'-')}.webm`;
-    await ensureVideoDatabase();
-    await videoTransaction('readwrite',store => store.add({name,type:blob.type,size:blob.size,addedAt:Date.now(),blob}));
-    await renderVideoLibrary();
-    const url = URL.createObjectURL(blob);
-    dom.aiOutputPreview.src = url;
-    dom.aiOutputPreview.classList.remove('hidden');
-    dom.aiOutputName.textContent = `${name} · ${formatVideoSize(blob.size)} · 편집본 저장 완료`;
-    dom.aiOutputDownload.href = url;
-    dom.aiOutputDownload.download = name;
-    dom.aiOutputDownload.classList.remove('hidden');
-    dom.aiCutStatus.textContent = '편집본을 만들고 영상 보관함에 저장했어. 원본은 변경하지 않았어.';
-    dom.aiEditorStatus.textContent = '삭제 구간 편집이 끝났어. 원본과 편집본이 각각 보관돼.';
-  } catch (err) {
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
-    dom.aiCutStatus.textContent = '편집 실패: ' + err.message;
-  } finally {
-    video.pause();
-    video.currentTime = Math.min(originalTime, video.duration || originalTime);
-    if (!wasPaused) video.play().catch(()=>{});
-    aiCutRenderBusy = false;
-    dom.aiRenderCuts.disabled = aiCutRanges.length === 0;
-    if (stream) stream.getTracks().forEach(track => track.stop());
-  }
-}
-
-function useLibraryVideoAsAiSource(record) {
-  if (dom.aiSourcePreview.dataset.objectUrl) {
-    URL.revokeObjectURL(dom.aiSourcePreview.dataset.objectUrl);
-  }
-  const url = URL.createObjectURL(record.blob);
-  dom.aiSourcePreview.dataset.objectUrl = url;
-  dom.aiSourcePreview.src = url;
-  dom.aiSourcePreview.classList.remove('hidden');
-  dom.aiMarkCutStart.disabled = false;
-  dom.aiMarkCutEnd.disabled = true;
-  aiCutStart = null;
-  aiCutRanges = [];
-  renderAiCutList();
-  dom.aiRenderCuts.disabled = true;
-  dom.aiCutPending.textContent = '삭제 구간이 아직 없어.';
-  dom.aiCutStatus.textContent = '영상에서 삭제할 부분을 재생해 지정해 줘.';
-  dom.aiSourceName.textContent = `${record.name} · ${formatVideoSize(record.size)} · 영상 보관함에서 선택됨`;
-  dom.aiEditorStatus.textContent = '영상 보관함의 원본을 불러왔어. 편집 지시를 작성해 줘.';
-  document.querySelectorAll('.video-use-as-source').forEach(button => {
-    button.textContent = Number(button.dataset.videoId) === record.id ? '현재 원본 영상' : 'AI 원본으로 선택';
-    button.disabled = Number(button.dataset.videoId) === record.id;
-  });
 }
 
 async function renderVideoLibrary() {
@@ -785,13 +557,7 @@ async function renderVideoLibrary() {
       videoObjectUrls.delete(record.id);
       await renderVideoLibrary();
     });
-    const useAsSource = document.createElement('button');
-    useAsSource.type = 'button';
-    useAsSource.className = 'ghost-btn video-use-as-source';
-    useAsSource.textContent = 'AI 원본으로 선택';
-    useAsSource.dataset.videoId = String(record.id);
-    useAsSource.addEventListener('click', () => useLibraryVideoAsAiSource(record));
-    actions.append(useAsSource, download, remove);
+    actions.append(download, remove);
     heading.prepend(selectLabel);
     card.append(heading, player, actions);
     dom.videoLibraryList.appendChild(card);
