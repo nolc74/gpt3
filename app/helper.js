@@ -244,7 +244,9 @@ export class TextToSpeech {
             // monopolizing the main thread when the selected backend performs CPU work.
             await new Promise(resolve => setTimeout(resolve, 0));
 
-            const denoised = Array.from(vectorEstOutputs.denoised_latent.data);
+            // Keep the ONNX output as a typed array; converting it to a
+            // normal JS array creates a large duplicate allocation per step.
+            const denoised = vectorEstOutputs.denoised_latent.data;
             
             // Reshape to 3D
             const latentDim = xt[0].length;
@@ -273,9 +275,9 @@ export class TextToSpeech {
             latent: finalXtTensor
         });
         
-        const wav = Array.from(vocoderOutputs.wav_tts.data);
+        // Preserve the model's Float32Array instead of copying every sample.
         
-        return { wav, duration };
+        return { wav: vocoderOutputs.wav_tts.data, duration };
     }
 
     async call(text, lang, style, totalStep, speed = 1.05, silenceDuration = 0.3, progressCallback = null, audioChunkCallback = null) {
@@ -303,7 +305,7 @@ export class TextToSpeech {
                 durCat += silenceDuration;
             }
 
-            const audioPart = Float32Array.from(wav);
+            const audioPart = wav instanceof Float32Array ? wav : Float32Array.from(wav);
             if (audioChunkCallback) {
                 audioChunkCallback(audioPart, i + 1, textList.length);
             } else {
