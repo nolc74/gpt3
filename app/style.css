@@ -1381,3 +1381,37 @@ input[type="range"]::-moz-range-thumb:hover {
 .video-item-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .combined-video-result { display: grid; gap: 10px; }
 .combined-video-result video { width: 100%; max-height: 420px; background: #000; border-radius: var(--r-sm); }
+
+
+/* ================= AI video editing studio ================= */
+.ai-editor { margin: 28px 0; padding: clamp(18px, 3vw, 30px); }
+.ai-editor-heading { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; margin-bottom:22px; }
+.ai-editor-heading h2 { margin:4px 0 5px; font-size:clamp(1.35rem,3vw,1.8rem); }
+.ai-editor-heading p { margin:0; color:var(--ink-dim); font-size:var(--t-sm); }
+.ai-editor-kicker { color:var(--accent); font-size:.72rem; font-weight:800; letter-spacing:.14em; }
+.ai-editor-badge { border:1px solid var(--rule); border-radius:999px; padding:5px 10px; color:var(--accent-ink); font-size:.7rem; font-weight:800; }
+.ai-editor-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; align-items:stretch; }
+.ai-editor-pane { min-width:0; padding:16px; border:1px solid var(--rule); border-radius:16px; background:var(--surface); }
+.ai-pane-title { display:flex; align-items:center; gap:9px; margin-bottom:13px; }
+.ai-pane-title span { color:var(--accent); font-size:.75rem; font-weight:800; }
+.ai-pane-title h3 { margin:0; font-size:1rem; }
+.ai-video-drop { min-height:140px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:16px; border:1.5px dashed var(--rule-strong); border-radius:13px; cursor:pointer; text-align:center; transition:var(--transition-smooth); }
+.ai-video-drop:hover { border-color:var(--accent); background:var(--accent-tint); }
+.ai-upload-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:var(--accent-tint); color:var(--accent); font-size:1.5rem; }
+.ai-video-drop small,.ai-file-meta { color:var(--ink-dim); font-size:.78rem; }
+.ai-file-meta { min-height:1.4em; overflow-wrap:anywhere; }
+.ai-video-preview { display:block; width:100%; max-height:230px; background:#000; border-radius:12px; margin-top:10px; }
+.ai-chat-log { height:190px; overflow:auto; padding:10px; border:1px solid var(--rule); border-radius:12px; background:var(--bg-soft); margin-bottom:12px; }
+.ai-chat-message { max-width:95%; padding:9px 11px; margin:0 0 9px; border-radius:11px; background:var(--surface-hover); font-size:.83rem; overflow-wrap:anywhere; }
+.ai-chat-message.user { margin-left:auto; background:var(--accent-tint); }
+.ai-chat-message b { font-size:.75rem; color:var(--accent-ink); }
+.ai-chat-message p { margin:3px 0 0; white-space:pre-wrap; }
+.ai-instruction-label { display:block; margin:8px 0 5px; font-size:.8rem; font-weight:700; }
+.ai-instruction { width:100%; min-height:86px; resize:vertical; border:1px solid var(--rule-strong); border-radius:10px; padding:10px; color:var(--ink); background:var(--surface); font:inherit; font-size:.85rem; }
+.ai-chat-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:9px; }
+.ai-chat-actions button { min-height:40px; padding:8px 12px; font-size:.8rem; }
+.ai-editor-status { min-height:2.4em; margin:9px 0 0; color:var(--ink-dim); font-size:.76rem; }
+.ai-download { display:inline-flex; margin-top:10px; text-decoration:none; }
+.ai-editor-note { margin:16px 0 0; padding:12px 14px; border-radius:12px; background:var(--bg-soft); color:var(--ink-dim); font-size:.78rem; }
+.ai-editor-note strong { color:var(--ink); }
+@media(max-width:760px) { .ai-editor-grid { grid-template-columns:1fr; } .ai-chat-log { height:150px; } .ai-editor-heading { gap:8px; } }
