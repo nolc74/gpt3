@@ -1415,3 +1415,12 @@ input[type="range"]::-moz-range-thumb:hover {
 .ai-editor-note { margin:16px 0 0; padding:12px 14px; border-radius:12px; background:var(--bg-soft); color:var(--ink-dim); font-size:.78rem; }
 .ai-editor-note strong { color:var(--ink); }
 @media(max-width:760px) { .ai-editor-grid { grid-template-columns:1fr; } .ai-chat-log { height:150px; } .ai-editor-heading { gap:8px; } }
+
+/* AI editor timeline cut controls */
+.ai-cut-tools { display:grid; gap:9px; margin-top:14px; padding:12px; border:1px solid var(--rule); border-radius:12px; }
+.ai-cut-help,.ai-cut-status { margin:0; color:var(--ink-dim); font-size:.78rem; line-height:1.55; }
+.ai-cut-buttons { display:flex; flex-wrap:wrap; gap:7px; }
+.ai-cut-buttons .ghost-btn,.ai-cut-tools > .primary-btn { font-size:.76rem; padding:8px 10px; min-height:38px; }
+.ai-cut-list { margin:0; padding-left:20px; display:grid; gap:7px; font-size:.8rem; }
+.ai-cut-list li { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.ai-cut-list .ghost-btn { min-height:30px; padding:4px 9px; font-size:.72rem; }
