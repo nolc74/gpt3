@@ -697,87 +697,174 @@ async function combineSelectedVideos() {
 
 
 async function splitVideoRecord(record) {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+    throw new Error('현재 브라우저는 영상 분할 기능을 지원하지 않아. 최신 Chrome 또는 Edge에서 다시 시도해 줘.');
+  }
   const probe = document.createElement('video');
-  probe.preload = 'metadata'; probe.muted = true;
-  const probeUrl = URL.createObjectURL(record.blob); probe.src = probeUrl;
+  probe.preload = 'metadata';
+  probe.muted = true;
+  const probeUrl = URL.createObjectURL(record.blob);
+  probe.src = probeUrl;
   let duration;
-  try { await waitForVideoMetadata(probe); duration = probe.duration; }
-  finally { probe.pause(); probe.removeAttribute('src'); probe.load(); URL.revokeObjectURL(probeUrl); }
-  if (!Number.isFinite(duration) || duration <= 1) throw new Error('영상 길이를 확인할 수 없어.');
-  const mimeCandidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  try {
+    await waitForVideoMetadata(probe);
+    duration = probe.duration;
+  } finally {
+    probe.pause();
+    probe.removeAttribute('src');
+    probe.load();
+    URL.revokeObjectURL(probeUrl);
+  }
+  if (!Number.isFinite(duration) || duration <= 1) {
+    throw new Error('영상 길이를 확인할 수 없어. 파일이 손상됐거나 브라우저가 읽지 못하는 형식일 수 있어.');
+  }
+
+  const mimeCandidates = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm'
+  ];
   const mimeType = mimeCandidates.find(type => MediaRecorder.isTypeSupported(type));
-  if (!mimeType) throw new Error('이 브라우저는 분할 녹화를 지원하지 않아. 최신 Chrome 또는 Edge를 사용해 줘.');
+  if (!mimeType) throw new Error('이 브라우저에서 지원하는 영상 저장 형식을 찾지 못했어.');
+
   const midpoint = duration / 2;
-  const parts = [{ start: 0, end: midpoint, suffix: '1부' }, { start: midpoint, end: duration, suffix: '2부' }];
+  const parts = [
+    { start: 0, end: midpoint, suffix: '1부' },
+    { start: midpoint, end: duration, suffix: '2부' }
+  ];
+
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
-    dom.videoCombineStatus.textContent = '영상 분할 중… ' + (i + 1) + '/2 (' + part.suffix + ')';
+    dom.videoCombineStatus.textContent =
+      '영상 분할 중… ' + (i + 1) + '/2 (' + part.suffix + '). 영상 길이만큼 재생 시간이 걸릴 수 있어.';
+
     const video = document.createElement('video');
-    video.preload = 'auto'; video.playsInline = true;
-    video.src = URL.createObjectURL(record.blob);
-    const videoUrl = video.src;
-    let audioContext, recorder, canvasStream, outputStream;
+    video.preload = 'auto';
+    video.playsInline = true;
+    video.muted = false;
+    video.volume = 1;
+    video.style.cssText = 'position:fixed;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;';
+    const videoUrl = URL.createObjectURL(record.blob);
+    video.src = videoUrl;
+    document.body.appendChild(video);
+
+    let audioContext = null;
+    let recorder = null;
+    let canvasStream = null;
+    let outputStream = null;
+    let stopped = null;
+    let drawFrame = 0;
+
     try {
       await waitForVideoMetadata(video);
+      await new Promise((resolve, reject) => {
+        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return resolve();
+        const timer = setTimeout(() => reject(new Error('영상 데이터를 불러오는 데 시간이 너무 오래 걸려.')), 30000);
+        video.addEventListener('loadeddata', () => { clearTimeout(timer); resolve(); }, { once: true });
+        video.addEventListener('error', () => { clearTimeout(timer); reject(new Error('원본 영상을 읽지 못했어.')); }, { once: true });
+      });
+
       const canvas = document.createElement('canvas');
       canvas.width = Math.min(video.videoWidth || 1280, 1920);
-      canvas.height = Math.round(canvas.width * (video.videoHeight || 720) / (video.videoWidth || 1280));
+      canvas.height = Math.max(2, Math.round(canvas.width * (video.videoHeight || 720) / (video.videoWidth || 1280)));
       const context = canvas.getContext('2d');
       if (!context) throw new Error('영상 처리용 캔버스를 만들 수 없어.');
       canvasStream = canvas.captureStream(30);
-      audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      const source = audioContext.createMediaElementSource(video);
-      const destination = audioContext.createMediaStreamDestination();
-      source.connect(destination);
-      outputStream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        audioContext = new AudioContextClass();
+        const source = audioContext.createMediaElementSource(video);
+        const destination = audioContext.createMediaStreamDestination();
+        source.connect(destination);
+        outputStream = new MediaStream([
+          ...canvasStream.getVideoTracks(),
+          ...destination.stream.getAudioTracks()
+        ]);
+        await audioContext.resume();
+      } else {
+        outputStream = canvasStream;
+      }
+
       const chunks = [];
       recorder = new MediaRecorder(outputStream, { mimeType });
-      recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
-      const stopped = new Promise((resolve, reject) => {
+      recorder.ondataavailable = event => {
+        if (event.data && event.data.size > 0) chunks.push(event.data);
+      };
+      stopped = new Promise((resolve, reject) => {
         recorder.onstop = resolve;
         recorder.onerror = () => reject(recorder.error || new Error('분할 녹화 중 오류가 발생했어.'));
       });
-      await audioContext.resume();
+
       if (part.start > 0) {
-        video.currentTime = part.start;
         await new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error('영상 위치를 이동하지 못했어.')), 15000);
-          video.addEventListener('seeked', () => { clearTimeout(timer); resolve(); }, { once: true });
+          const timer = setTimeout(() => reject(new Error('영상의 중간 위치로 이동하지 못했어.')), 30000);
+          video.addEventListener('seeked', () => {
+            clearTimeout(timer);
+            resolve();
+          }, { once: true });
+          video.currentTime = part.start;
         });
       }
+
       const draw = () => {
-        if (recorder?.state === 'recording' && !video.paused && !video.ended) {
-          context.fillStyle = '#000'; context.fillRect(0, 0, canvas.width, canvas.height);
-          const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
-          const width = video.videoWidth * scale, height = video.videoHeight * scale;
-          context.drawImage(video, (canvas.width-width)/2, (canvas.height-height)/2, width, height);
-          requestAnimationFrame(draw);
-        }
+        if (recorder?.state !== 'recording' || video.paused || video.ended) return;
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+        const width = video.videoWidth * scale;
+        const height = video.videoHeight * scale;
+        context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+        drawFrame = requestAnimationFrame(draw);
       };
-      recorder.start(500);
-      await video.play(); draw();
+
+      recorder.start(1000);
+      await video.play();
+      draw();
+
       await new Promise((resolve, reject) => {
         const check = () => {
-          if (video.currentTime >= part.end || video.ended) { video.pause(); resolve(); return; }
-          if (video.error) { reject(new Error('원본 영상을 재생할 수 없어.')); return; }
+          if (video.currentTime >= part.end || video.ended) {
+            video.pause();
+            resolve();
+            return;
+          }
+          if (video.error) {
+            reject(new Error('원본 영상 재생 중 오류가 발생했어.'));
+            return;
+          }
           requestAnimationFrame(check);
         };
-        requestAnimationFrame(check);
+        check();
       });
+
       if (recorder.state !== 'inactive') recorder.stop();
       await stopped;
+
       const blob = new Blob(chunks, { type: mimeType });
-      if (!blob.size) throw new Error(part.suffix + ' 결과가 비어 있어.');
-      const base = record.name.replace(/\.[^.]+$/, '');
+      if (!blob.size) throw new Error(part.suffix + ' 결과 파일이 비어 있어.');
+      const base = record.name.replace(/\\.[^.]+$/, '');
       const name = base + '_' + part.suffix + '.webm';
-      await videoTransaction('readwrite', store => store.add({ name, type: mimeType, size: blob.size, addedAt: Date.now(), blob }));
+      await videoTransaction('readwrite', store => store.add({
+        name,
+        type: mimeType,
+        size: blob.size,
+        addedAt: Date.now(),
+        blob
+      }));
     } finally {
+      cancelAnimationFrame(drawFrame);
       video.pause();
-      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      if (recorder && recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch (_) {}
+      }
       canvasStream?.getTracks().forEach(track => track.stop());
       outputStream?.getTracks().forEach(track => track.stop());
       if (audioContext) await audioContext.close().catch(() => {});
-      video.removeAttribute('src'); video.load(); URL.revokeObjectURL(videoUrl);
+      video.removeAttribute('src');
+      video.load();
+      video.remove();
+      URL.revokeObjectURL(videoUrl);
     }
   }
 }
