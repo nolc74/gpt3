@@ -696,176 +696,241 @@ async function combineSelectedVideos() {
 }
 
 
+function ensureSplitProgressStyles() {
+  if (document.getElementById('splitProgressStyles')) return;
+  const style = document.createElement('style');
+  style.id = 'splitProgressStyles';
+  style.textContent = `
+    .split-progress-panel{margin:12px 0;padding:16px;border:1px solid rgba(120,104,76,.18);border-radius:16px;background:linear-gradient(135deg,rgba(255,248,232,.96),rgba(255,255,255,.92));box-shadow:0 8px 24px rgba(70,52,24,.07);animation:splitPanelIn .35s ease-out}
+    .split-progress-top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+    .split-progress-orbit{width:38px;height:38px;flex:0 0 38px;border:3px solid rgba(170,128,67,.18);border-top-color:#ad7c35;border-right-color:#ad7c35;border-radius:50%;animation:splitSpin 1s linear infinite;position:relative}
+    .split-progress-orbit:after{content:'';position:absolute;width:6px;height:6px;border-radius:50%;background:#ad7c35;top:4px;left:4px;box-shadow:0 0 10px #d8a75d}
+    .split-progress-title{font-weight:750;color:#443522;font-size:14px}
+    .split-progress-sub{font-size:12px;color:#8b7a62;margin-top:3px}
+    .split-progress-track{height:9px;border-radius:99px;background:rgba(145,119,78,.16);overflow:hidden}
+    .split-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#b88945,#e2bd78,#b88945);background-size:200% 100%;border-radius:99px;transition:width .2s ease;background-position:0 0;animation:splitShimmer 1.8s linear infinite}
+    .split-progress-bottom{display:flex;justify-content:space-between;gap:8px;margin-top:8px;color:#89785f;font-size:12px;font-variant-numeric:tabular-nums}
+    @keyframes splitSpin{to{transform:rotate(360deg)}}
+    @keyframes splitShimmer{to{background-position:200% 0}}
+    @keyframes splitPanelIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+    @media(prefers-reduced-motion:reduce){.split-progress-panel,.split-progress-orbit,.split-progress-fill{animation:none;transition:none}}
+  `;
+  document.head.appendChild(style);
+}
+
+function createSplitProgressUI() {
+  ensureSplitProgressStyles();
+  const panel = document.createElement('div');
+  panel.className = 'split-progress-panel';
+  panel.setAttribute('role', 'status');
+  panel.setAttribute('aria-live', 'polite');
+  panel.innerHTML = `
+    <div class="split-progress-top">
+      <div class="split-progress-orbit" aria-hidden="true"></div>
+      <div><div class="split-progress-title">영상을 두 조각으로 나누는 중</div><div class="split-progress-sub">화면을 닫지 말고 잠시 기다려 줘</div></div>
+    </div>
+    <div class="split-progress-track"><div class="split-progress-fill"></div></div>
+    <div class="split-progress-bottom"><span class="split-progress-detail">준비 중…</span><strong class="split-progress-percent">0%</strong></div>
+  `;
+  dom.videoCombineStatus.insertAdjacentElement('afterend', panel);
+  return {
+    update(percent, detail) {
+      const value = Math.max(0, Math.min(100, percent));
+      panel.querySelector('.split-progress-fill').style.width = value + '%';
+      panel.querySelector('.split-progress-percent').textContent = Math.floor(value) + '%';
+      panel.querySelector('.split-progress-detail').textContent = detail;
+    },
+    remove() { panel.remove(); }
+  };
+}
+
 async function splitVideoRecord(record) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
     throw new Error('현재 브라우저는 영상 분할 기능을 지원하지 않아. 최신 Chrome 또는 Edge에서 다시 시도해 줘.');
   }
-  const probe = document.createElement('video');
-  probe.preload = 'metadata';
-  probe.muted = true;
-  const probeUrl = URL.createObjectURL(record.blob);
-  probe.src = probeUrl;
-  let duration;
+  const progress = createSplitProgressUI();
+  let completedDuration = 0;
   try {
-    await waitForVideoMetadata(probe);
-    duration = probe.duration;
-  } finally {
-    probe.pause();
-    probe.removeAttribute('src');
-    probe.load();
-    URL.revokeObjectURL(probeUrl);
-  }
-  if (!Number.isFinite(duration) || duration <= 1) {
-    throw new Error('영상 길이를 확인할 수 없어. 파일이 손상됐거나 브라우저가 읽지 못하는 형식일 수 있어.');
-  }
-
-  const mimeCandidates = [
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm'
-  ];
-  const mimeType = mimeCandidates.find(type => MediaRecorder.isTypeSupported(type));
-  if (!mimeType) throw new Error('이 브라우저에서 지원하는 영상 저장 형식을 찾지 못했어.');
-
-  const midpoint = duration / 2;
-  const parts = [
-    { start: 0, end: midpoint, suffix: '1부' },
-    { start: midpoint, end: duration, suffix: '2부' }
-  ];
-
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
-    dom.videoCombineStatus.textContent =
-      '영상 분할 중… ' + (i + 1) + '/2 (' + part.suffix + '). 영상 길이만큼 재생 시간이 걸릴 수 있어.';
-
-    const video = document.createElement('video');
-    video.preload = 'auto';
-    video.playsInline = true;
-    video.muted = false;
-    video.volume = 1;
-    video.style.cssText = 'position:fixed;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;';
-    const videoUrl = URL.createObjectURL(record.blob);
-    video.src = videoUrl;
-    document.body.appendChild(video);
-
-    let audioContext = null;
-    let recorder = null;
-    let canvasStream = null;
-    let outputStream = null;
-    let stopped = null;
-    let drawFrame = 0;
-
+    progress.update(0, '원본 영상 분석 중…');
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.muted = true;
+    const probeUrl = URL.createObjectURL(record.blob);
+    probe.src = probeUrl;
+    let duration;
     try {
-      await waitForVideoMetadata(video);
-      await new Promise((resolve, reject) => {
-        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return resolve();
-        const timer = setTimeout(() => reject(new Error('영상 데이터를 불러오는 데 시간이 너무 오래 걸려.')), 30000);
-        video.addEventListener('loadeddata', () => { clearTimeout(timer); resolve(); }, { once: true });
-        video.addEventListener('error', () => { clearTimeout(timer); reject(new Error('원본 영상을 읽지 못했어.')); }, { once: true });
-      });
-
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.min(video.videoWidth || 1280, 1920);
-      canvas.height = Math.max(2, Math.round(canvas.width * (video.videoHeight || 720) / (video.videoWidth || 1280)));
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('영상 처리용 캔버스를 만들 수 없어.');
-      canvasStream = canvas.captureStream(30);
-
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (AudioContextClass) {
-        audioContext = new AudioContextClass();
-        const source = audioContext.createMediaElementSource(video);
-        const destination = audioContext.createMediaStreamDestination();
-        source.connect(destination);
-        outputStream = new MediaStream([
-          ...canvasStream.getVideoTracks(),
-          ...destination.stream.getAudioTracks()
-        ]);
-        await audioContext.resume();
-      } else {
-        outputStream = canvasStream;
-      }
-
-      const chunks = [];
-      recorder = new MediaRecorder(outputStream, { mimeType });
-      recorder.ondataavailable = event => {
-        if (event.data && event.data.size > 0) chunks.push(event.data);
-      };
-      stopped = new Promise((resolve, reject) => {
-        recorder.onstop = resolve;
-        recorder.onerror = () => reject(recorder.error || new Error('분할 녹화 중 오류가 발생했어.'));
-      });
-
-      if (part.start > 0) {
-        await new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error('영상의 중간 위치로 이동하지 못했어.')), 30000);
-          video.addEventListener('seeked', () => {
-            clearTimeout(timer);
-            resolve();
-          }, { once: true });
-          video.currentTime = part.start;
-        });
-      }
-
-      const draw = () => {
-        if (recorder?.state !== 'recording' || video.paused || video.ended) return;
-        context.fillStyle = '#000';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
-        const width = video.videoWidth * scale;
-        const height = video.videoHeight * scale;
-        context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-        drawFrame = requestAnimationFrame(draw);
-      };
-
-      recorder.start(1000);
-      await video.play();
-      draw();
-
-      await new Promise((resolve, reject) => {
-        const check = () => {
-          if (video.currentTime >= part.end || video.ended) {
-            video.pause();
-            resolve();
-            return;
-          }
-          if (video.error) {
-            reject(new Error('원본 영상 재생 중 오류가 발생했어.'));
-            return;
-          }
-          requestAnimationFrame(check);
-        };
-        check();
-      });
-
-      if (recorder.state !== 'inactive') recorder.stop();
-      await stopped;
-
-      const blob = new Blob(chunks, { type: mimeType });
-      if (!blob.size) throw new Error(part.suffix + ' 결과 파일이 비어 있어.');
-      const base = record.name.replace(/\\.[^.]+$/, '');
-      const name = base + '_' + part.suffix + '.webm';
-      await videoTransaction('readwrite', store => store.add({
-        name,
-        type: mimeType,
-        size: blob.size,
-        addedAt: Date.now(),
-        blob
-      }));
+      await waitForVideoMetadata(probe);
+      duration = probe.duration;
     } finally {
-      cancelAnimationFrame(drawFrame);
-      video.pause();
-      if (recorder && recorder.state !== 'inactive') {
-        try { recorder.stop(); } catch (_) {}
-      }
-      canvasStream?.getTracks().forEach(track => track.stop());
-      outputStream?.getTracks().forEach(track => track.stop());
-      if (audioContext) await audioContext.close().catch(() => {});
-      video.removeAttribute('src');
-      video.load();
-      video.remove();
-      URL.revokeObjectURL(videoUrl);
+      probe.pause();
+      probe.removeAttribute('src');
+      probe.load();
+      URL.revokeObjectURL(probeUrl);
     }
+    if (!Number.isFinite(duration) || duration <= 1) {
+      throw new Error('영상 길이를 확인할 수 없어. 파일이 손상됐거나 브라우저가 읽지 못하는 형식일 수 있어.');
+    }
+
+    const mimeCandidates = [
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm'
+    ];
+    const mimeType = mimeCandidates.find(type => MediaRecorder.isTypeSupported(type));
+    if (!mimeType) throw new Error('이 브라우저에서 지원하는 영상 저장 형식을 찾지 못했어.');
+
+    const midpoint = duration / 2;
+    const parts = [
+      { start: 0, end: midpoint, suffix: '1부' },
+      { start: midpoint, end: duration, suffix: '2부' }
+    ];
+
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      progress.update((completedDuration / duration) * 100, (i + 1) + '/2 · ' + part.suffix + ' 준비 중');
+      dom.videoCombineStatus.textContent =
+        '영상 분할 중… ' + (i + 1) + '/2 (' + part.suffix + '). 완료될 때까지 이 페이지를 열어 둬.';
+
+      const video = document.createElement('video');
+      video.preload = 'auto';
+      video.playsInline = true;
+      video.muted = false;
+      video.volume = 1;
+      video.style.cssText = 'position:fixed;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;';
+      const videoUrl = URL.createObjectURL(record.blob);
+      video.src = videoUrl;
+
+      let audioContext = null;
+      let recorder = null;
+      let canvasStream = null;
+      let outputStream = null;
+      let stopped = null;
+      let drawFrame = 0;
+
+      try {
+        await waitForVideoMetadata(video);
+        await new Promise((resolve, reject) => {
+          if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return resolve();
+          const timer = setTimeout(() => reject(new Error('영상 데이터를 불러오는 데 시간이 너무 오래 걸려.')), 30000);
+          video.addEventListener('loadeddata', () => { clearTimeout(timer); resolve(); }, { once: true });
+          video.addEventListener('error', () => { clearTimeout(timer); reject(new Error('원본 영상을 읽지 못했어.')); }, { once: true });
+        });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.min(video.videoWidth || 1280, 1920);
+        canvas.height = Math.max(2, Math.round(canvas.width * (video.videoHeight || 720) / (video.videoWidth || 1280)));
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('영상 처리용 캔버스를 만들 수 없어.');
+        canvasStream = canvas.captureStream(30);
+
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioContext = new AudioContextClass();
+          const source = audioContext.createMediaElementSource(video);
+          const destination = audioContext.createMediaStreamDestination();
+          source.connect(destination);
+          outputStream = new MediaStream([
+            ...canvasStream.getVideoTracks(),
+            ...destination.stream.getAudioTracks()
+          ]);
+          await audioContext.resume();
+        } else {
+          outputStream = canvasStream;
+        }
+
+        const chunks = [];
+        recorder = new MediaRecorder(outputStream, { mimeType });
+        recorder.ondataavailable = event => {
+          if (event.data && event.data.size > 0) chunks.push(event.data);
+        };
+        stopped = new Promise((resolve, reject) => {
+          recorder.onstop = resolve;
+          recorder.onerror = () => reject(recorder.error || new Error('분할 녹화 중 오류가 발생했어.'));
+        });
+
+        if (part.start > 0) {
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error('영상의 중간 위치로 이동하지 못했어.')), 30000);
+            video.addEventListener('seeked', () => {
+              clearTimeout(timer);
+              resolve();
+            }, { once: true });
+            video.currentTime = part.start;
+          });
+        }
+
+        const draw = () => {
+          if (recorder?.state !== 'recording' || video.paused || video.ended) return;
+          context.fillStyle = '#000';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+          const width = video.videoWidth * scale;
+          const height = video.videoHeight * scale;
+          context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+          drawFrame = requestAnimationFrame(draw);
+        };
+
+        recorder.start(1000);
+        await video.play();
+        draw();
+
+        await new Promise((resolve, reject) => {
+          const check = () => {
+            if (video.currentTime >= part.end || video.ended) {
+              video.pause();
+              resolve();
+              return;
+            }
+            if (video.error) {
+              reject(new Error('원본 영상 재생 중 오류가 발생했어.'));
+              return;
+            }
+            const overall = ((completedDuration + Math.max(0, video.currentTime - part.start)) / duration) * 100;
+            progress.update(overall, (i + 1) + '/2 · ' + part.suffix + ' 처리 중 · ' +
+              Math.floor(Math.max(0, video.currentTime - part.start)) + '초 / ' +
+              Math.ceil(part.end - part.start) + '초');
+            requestAnimationFrame(check);
+          };
+          check();
+        });
+
+        if (recorder.state !== 'inactive') recorder.stop();
+        await stopped;
+
+        const blob = new Blob(chunks, { type: mimeType });
+        if (!blob.size) throw new Error(part.suffix + ' 결과 파일이 비어 있어.');
+        const base = record.name.replace(/\\.[^.]+$/, '');
+        const name = base + '_' + part.suffix + '.webm';
+        await videoTransaction('readwrite', store => store.add({
+          name,
+          type: mimeType,
+          size: blob.size,
+          addedAt: Date.now(),
+          blob
+        }));
+        completedDuration += part.end - part.start;
+        progress.update((completedDuration / duration) * 100, part.suffix + ' 저장 완료');
+      } finally {
+        cancelAnimationFrame(drawFrame);
+        video.pause();
+        if (recorder && recorder.state !== 'inactive') {
+          try { recorder.stop(); } catch (_) {}
+        }
+        canvasStream?.getTracks().forEach(track => track.stop());
+        outputStream?.getTracks().forEach(track => track.stop());
+        if (audioContext) await audioContext.close().catch(() => {});
+        video.removeAttribute('src');
+        video.load();
+        video.remove();
+        URL.revokeObjectURL(videoUrl);
+      }
+    }
+    progress.update(100, '분할 완료! 보관함에 저장했어.');
+  } catch (error) {
+    progress.update(0, '오류가 발생했어: ' + (error.message || '알 수 없는 오류'));
+    throw error;
+  } finally {
+    window.setTimeout(() => progress.remove(), 5000);
   }
 }
 
