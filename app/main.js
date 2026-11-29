@@ -1172,12 +1172,48 @@ let lameJsPromise = null;
 async function loadLameJs() {
   if (window.lamejs) return window.lamejs;
   if (!lameJsPromise) {
-    lameJsPromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';
-      script.onload = () => window.lamejs ? resolve(window.lamejs) : reject(new Error('MP3 인코더를 불러오지 못했습니다.'));
-      script.onerror = () => reject(new Error('MP3 인코더 다운로드에 실패했습니다. 인터넷 연결을 확인해 주세요.'));
-      document.head.appendChild(script);
+    lameJsPromise = (async () => {
+      // A single CDN failure must not permanently disable audio generation.
+      const sources = [
+        'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js',
+        'https://unpkg.com/lamejs@1.2.1/lame.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js'
+      ];
+      let lastError = null;
+
+      for (const src of sources) {
+        try {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = src;
+            script.async = true;
+            script.onload = () => {
+              if (window.lamejs) resolve();
+              else {
+                script.remove();
+                reject(new Error('MP3 인코더 파일을 읽었지만 사용할 수 없습니다.'));
+              }
+            };
+            script.onerror = () => {
+              script.remove();
+              reject(new Error('MP3 인코더 서버에 연결하지 못했습니다.'));
+            };
+            document.head.appendChild(script);
+          });
+          if (window.lamejs) return window.lamejs;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+
+      throw new Error(
+        'MP3 인코더를 불러오지 못했습니다. 인터넷 연결 또는 CDN 접속을 확인해 주세요.' +
+        (lastError?.message ? ' (' + lastError.message + ')' : '')
+      );
+    })().catch(error => {
+      // Allow the next button press to retry instead of reusing a rejected promise.
+      lameJsPromise = null;
+      throw error;
     });
   }
   return lameJsPromise;
