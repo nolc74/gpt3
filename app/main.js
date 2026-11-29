@@ -701,7 +701,7 @@ function ensureSplitProgressStyles() {
   const style = document.createElement('style');
   style.id = 'splitProgressStyles';
   style.textContent = `
-    .split-progress-panel{margin:12px 0;padding:16px;border:1px solid rgba(120,104,76,.18);border-radius:16px;background:linear-gradient(135deg,rgba(255,248,232,.96),rgba(255,255,255,.92));box-shadow:0 8px 24px rgba(70,52,24,.07);animation:splitPanelIn .35s ease-out}
+    .split-progress-panel{position:fixed;z-index:2147483000;top:18px;left:50%;transform:translateX(-50%);width:min(460px,calc(100vw - 28px));box-sizing:border-box;margin:0;padding:16px;border:1px solid rgba(120,104,76,.25);border-radius:16px;background:linear-gradient(135deg,#fff8e8,#fff);box-shadow:0 12px 40px rgba(30,20,8,.25);animation:splitPanelIn .35s ease-out}
     .split-progress-top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
     .split-progress-orbit{width:38px;height:38px;flex:0 0 38px;border:3px solid rgba(170,128,67,.18);border-top-color:#ad7c35;border-right-color:#ad7c35;border-radius:50%;animation:splitSpin 1s linear infinite;position:relative}
     .split-progress-orbit:after{content:'';position:absolute;width:6px;height:6px;border-radius:50%;background:#ad7c35;top:4px;left:4px;box-shadow:0 0 10px #d8a75d}
@@ -712,7 +712,7 @@ function ensureSplitProgressStyles() {
     .split-progress-bottom{display:flex;justify-content:space-between;gap:8px;margin-top:8px;color:#89785f;font-size:12px;font-variant-numeric:tabular-nums}
     @keyframes splitSpin{to{transform:rotate(360deg)}}
     @keyframes splitShimmer{to{background-position:200% 0}}
-    @keyframes splitPanelIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes splitPanelIn{from{opacity:0;translate:0 -7px}to{opacity:1;translate:0 0}}
     @media(prefers-reduced-motion:reduce){.split-progress-panel,.split-progress-orbit,.split-progress-fill{animation:none;transition:none}}
   `;
   document.head.appendChild(style);
@@ -732,7 +732,7 @@ function createSplitProgressUI() {
     <div class="split-progress-track"><div class="split-progress-fill"></div></div>
     <div class="split-progress-bottom"><span class="split-progress-detail">준비 중…</span><strong class="split-progress-percent">0%</strong></div>
   `;
-  dom.videoCombineStatus.insertAdjacentElement('afterend', panel);
+  document.body.appendChild(panel);
   return {
     update(percent, detail) {
       const value = Math.max(0, Math.min(100, percent));
